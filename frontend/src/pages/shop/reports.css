@@ -1,0 +1,15 @@
+.MuiInputBase-input {
+  color: #111827 !important;
+}
+
+.MuiOutlinedInput-notchedOutline {
+  border-color: #cbd5e1 !important;
+}
+
+.Mui-focused .MuiOutlinedInput-notchedOutline {
+  border-color: #2563eb !important;
+}
+
+.MuiFormLabel-root {
+  color: #475569 !important;
+}
