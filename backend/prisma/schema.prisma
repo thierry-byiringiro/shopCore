@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// 1. Lock down roles so no invalid roles can be created
+enum Role {
+  SUPER_ADMIN
+  SHOP_OWNER
+  CASHIER
+}
+
+model User {
+  id         Int      @id @default(autoincrement())
+  email      String   @unique
+  password   String
+  name       String?
+  role       Role     @default(SHOP_OWNER)
+  isActive   Boolean  @default(true) // Super Admin can flip this to false to block them
+  
+  // A user might just work at a shop (Cashier)
+  shopId     Int?     
+  shop       Shop?    @relation("ShopEmployees", fields: [shopId], references: [id], onDelete: Cascade)
+  
+  // A user might own multiple shops
+  ownedShops Shop[]   @relation("ShopOwner")
+  
+  createdAt  DateTime @default(now())
+}
+
+model Shop {
+  id         Int      @id @default(autoincrement())
+  name       String
+  isActive   Boolean  @default(true) // Super admin can disable the whole shop
+  
+  ownerId    Int
+  owner      User     @relation("ShopOwner", fields: [ownerId], references: [id])
+  
+  employees  User[]   @relation("ShopEmployees")
+  products   Product[]
+  sales      Sale[]
+  
+  createdAt  DateTime @default(now())
+}
+
+model Product {
+  id         Int      @id @default(autoincrement())
+  name       String
+  price      Float
+  quantity   Int      // Current stock level
+  
+  shopId     Int
+  shop       Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  
+  saleItems  SaleItem[]
+  
+  createdAt  DateTime @default(now())
+}
+
+// --- Point of Sale (POS) Models ---
+
+model Sale {
+  id         Int        @id @default(autoincrement())
+  total      Float
+  
+  shopId     Int
+  shop       Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  
+  items      SaleItem[]
+  
+  createdAt  DateTime   @default(now())
+}
+
+model SaleItem {
+  id         Int      @id @default(autoincrement())
+  quantity   Int
+  price      Float    // We store price here in case the product price changes in the future
+  
+  saleId     Int
+  sale       Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  
+  productId  Int
+  product    Product  @relation(fields: [productId], references: [id])
+}
