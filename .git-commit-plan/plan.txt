@@ -1,0 +1,11 @@
+1. backend/package.json and backend/prisma config
+2. backend prisma schema and prisma client setup
+3. backend auth controller and middleware
+4. backend admin/shop controllers and routes
+5. backend error handling and app entrypoint
+6. frontend package.json and Vite/Tailwind config
+7. frontend auth context and API service
+8. frontend auth pages
+9. frontend shop pages (POS, Inventory, Reports)
+10. frontend admin pages and app routing
+11. docker-compose and environment files
