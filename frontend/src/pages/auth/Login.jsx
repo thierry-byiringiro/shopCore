@@ -25,10 +25,12 @@ export default function Login() {
       localStorage.setItem('token', token);
       
       // Route the user based on their specific role
+      // Route the user based on their specific role
       if (user.role === 'SUPER_ADMIN') {
         navigate('/admin');
       } else {
-        navigate('/shop/pos');
+        // Change this line to route to inventory first
+        navigate('/shop/inventory');
       }
 
     } catch (err) {
