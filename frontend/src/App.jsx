@@ -1,11 +1,11 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
+import Landing from './pages/Landing';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import AdminDashboard from './pages/admin/AdminDashboard';
 
-// Shop Pages
 import ShopLayout from './components/layout/ShopLayout';
 import POS from './pages/shop/POS';
 import Inventory from './pages/shop/Inventory';
@@ -16,14 +16,13 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
 
         <Route path="/admin" element={<AdminDashboard />} />
 
-        {/* Shop Routes wrapped in the new Layout */}
         <Route path="/shop" element={<ShopLayout />}>
-          {/* Redirect /shop directly to /shop/inventory */}
           <Route index element={<Navigate to="inventory" replace />} />
           <Route path="pos" element={<POS />} />
           <Route path="inventory" element={<Inventory />} />
@@ -31,7 +30,7 @@ export default function App() {
           <Route path="settings" element={<Settings />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

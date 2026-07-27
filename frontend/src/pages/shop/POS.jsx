@@ -73,7 +73,7 @@ export default function POS() {
   });
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-6 font-sans text-gray-900 flex flex-col">
+    <div className="bg-gray-50 p-4 md:p-6 font-sans text-gray-900 flex flex-col">
       <div className="mx-auto w-full max-w-7xl flex-1 grid gap-6 lg:grid-cols-[1.5fr_1fr] xl:grid-cols-[2fr_1fr]">
         
         {/* Left Side: Product Grid */}
