@@ -6,7 +6,7 @@ import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import AdminDashboard from './pages/admin/AdminDashboard';
 
-import ShopLayout from './components/layout/ShopLayout';
+import ShopLayout from './components/ShopLayout';
 import POS from './pages/shop/POS';
 import Inventory from './pages/shop/Inventory';
 import Reports from './pages/shop/Reports';
