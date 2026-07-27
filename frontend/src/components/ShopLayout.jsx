@@ -1,7 +1,7 @@
 import React, { useContext } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Store, Package, BarChart3, Settings, LogOut, ShoppingCart } from 'lucide-react';
-import { AuthContext } from '../../context/AuthContext';
+import { AuthContext } from '../context/AuthContext';
 
 export default function ShopLayout() {
   const { logout, user } = useContext(AuthContext);
