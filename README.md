@@ -65,6 +65,16 @@ ShopCore/
 
 ---
 
+## Default Admin Credentials
+
+| Field    | Value                          |
+|----------|--------------------------------|
+| Email    | ndikumanaderick12@gmail.com    |
+| Password | admin123                       |
+
+> Credentials are seeded via `prisma/seed.ts` with a bcrypt hash — not hard-coded in application logic.
+
+
 ## 📋 Prerequisites
 
 Install the following before getting started:
