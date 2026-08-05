@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import Landing from './pages/Landing';
 import Login from './pages/auth/Login';
-import Register from './pages/auth/Register';
 import AdminDashboard from './pages/admin/AdminDashboard';
 
 import ShopLayout from './components/ShopLayout';
@@ -18,7 +17,6 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
 
         <Route path="/admin" element={<AdminDashboard />} />
 

@@ -6,10 +6,10 @@ const Receipt = forwardRef(function Receipt({ sale, items, customerName = 'Walk-
   const total = subtotal + tax;
 
   return (
-    <div ref={ref} className="max-w-md rounded border border-gray-300 bg-white p-6 text-sm text-gray-800">
+    <div ref={ref} className="max-w-md rounded border border-gray-300 bg-white p-6 text-sm text-gray-800 font-sans">
       <div className="text-center">
-        <h2 className="text-lg font-semibold">ShopCore POS</h2>
-        <p className="text-xs text-gray-500">Official receipt</p>
+        <h2 className="text-lg font-bold tracking-tight">shopCore</h2>
+        <p className="text-xs text-gray-500 uppercase tracking-wider">Official receipt</p>
       </div>
 
       <div className="mt-4 space-y-1 text-xs">
@@ -18,7 +18,7 @@ const Receipt = forwardRef(function Receipt({ sale, items, customerName = 'Walk-
         <p>Date: {new Date().toLocaleString()}</p>
       </div>
 
-      <div className="mt-4 border-t border-b border-gray-200 py-2">
+      <div className="mt-4 border-t border-b border-dashed border-gray-300 py-2">
         {items.map((item) => (
           <div key={item.productId} className="flex justify-between py-1">
             <span>{item.name} x {item.quantity}</span>
@@ -29,12 +29,12 @@ const Receipt = forwardRef(function Receipt({ sale, items, customerName = 'Walk-
 
       <div className="mt-3 space-y-1 text-xs">
         <div className="flex justify-between"><span>Subtotal</span><span>${subtotal.toFixed(2)}</span></div>
-        <div className="flex justify-between"><span>Tax</span><span>${tax.toFixed(2)}</span></div>
-        <div className="flex justify-between font-semibold"><span>Total</span><span>${total.toFixed(2)}</span></div>
+        <div className="flex justify-between"><span>Tax (8%)</span><span>${tax.toFixed(2)}</span></div>
+        <div className="flex justify-between font-bold text-sm pt-1"><span>Total</span><span>${total.toFixed(2)}</span></div>
       </div>
 
-      <div className="mt-4 border-t border-gray-200 pt-3 text-center text-[11px] text-gray-500">
-        <p>Thank you for shopping with ShopCore.</p>
+      <div className="mt-4 border-t border-dashed border-gray-300 pt-3 text-center text-[11px] text-gray-500">
+        <p>Thank you for shopping with us.</p>
       </div>
     </div>
   );

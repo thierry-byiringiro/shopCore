@@ -9,6 +9,7 @@ router.use(authMiddleware);
 router.use(tenantMiddleware);
 
 router.get('/inventory', shopController.getInventory);
+router.get('/reports', shopController.getReports);
 router.post('/products', shopController.createProduct);
 router.put('/products/:productId', shopController.updateProduct);
 router.delete('/products/:productId', shopController.deleteProduct);

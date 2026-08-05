@@ -166,6 +166,101 @@ export const createCashier = async (req, res, next) => {
   }
 };
 
+export const getReports = async (req, res, next) => {
+  try {
+    const shopId = Number(req.shop_id);
+    if (!shopId) {
+      return res.status(400).json({ message: 'shopId is required' });
+    }
+
+    const { startDate, endDate } = req.query;
+
+    // Default to the last 30 days if no range is supplied
+    const rangeEnd = endDate ? new Date(`${endDate}T23:59:59.999Z`) : new Date();
+    const rangeStart = startDate
+      ? new Date(`${startDate}T00:00:00.000Z`)
+      : new Date(rangeEnd.getTime() - 29 * 24 * 60 * 60 * 1000);
+
+    if (Number.isNaN(rangeStart.getTime()) || Number.isNaN(rangeEnd.getTime())) {
+      return res.status(400).json({ message: 'startDate and endDate must be valid dates' });
+    }
+
+    const sales = await prisma.sale.findMany({
+      where: {
+        shopId,
+        createdAt: {
+          gte: rangeStart,
+          lte: rangeEnd,
+        },
+      },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: { id: true, name: true },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    // Daily breakdown: revenue + order count per calendar day (UTC)
+    const dailyMap = new Map();
+    // Top products: aggregate quantity sold + revenue per product
+    const productMap = new Map();
+
+    let totalRevenue = 0;
+
+    for (const sale of sales) {
+      const dayKey = sale.createdAt.toISOString().slice(0, 10);
+      const dayEntry = dailyMap.get(dayKey) || { date: dayKey, revenue: 0, orders: 0 };
+      dayEntry.revenue += sale.total;
+      dayEntry.orders += 1;
+      dailyMap.set(dayKey, dayEntry);
+
+      totalRevenue += sale.total;
+
+      for (const item of sale.items) {
+        const key = item.productId;
+        const productEntry = productMap.get(key) || {
+          productId: item.productId,
+          name: item.product?.name || 'Unknown product',
+          quantitySold: 0,
+          revenue: 0,
+        };
+        productEntry.quantitySold += item.quantity;
+        productEntry.revenue += item.price * item.quantity;
+        productMap.set(key, productEntry);
+      }
+    }
+
+    const dailyBreakdown = Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+    const topProducts = Array.from(productMap.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5);
+
+    const totalOrders = sales.length;
+    const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+
+    return res.status(200).json({
+      range: {
+        startDate: rangeStart.toISOString().slice(0, 10),
+        endDate: rangeEnd.toISOString().slice(0, 10),
+      },
+      summary: {
+        totalRevenue,
+        totalOrders,
+        averageOrderValue,
+      },
+      dailyBreakdown,
+      topProducts,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const processSale = async (req, res, next) => {
   try {
     const shopId = Number(req.shop_id);

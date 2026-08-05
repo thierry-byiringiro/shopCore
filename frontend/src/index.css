@@ -3,16 +3,64 @@
 @tailwind utilities;
 
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #111827;
-  background-color: #f9fafb;
+  font-family: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #171923;
+  background-color: #F7F6F3;
+
+  --ink: #171923;
+  --canvas: #F7F6F3;
+  --surface: #FFFFFF;
+  --brand: #33306B;
+  --brand-hover: #423D89;
+  --brand-light: #EEEDF8;
+  --accent: #C8862B;
+  --accent-hover: #B3771F;
+  --accent-light: #FBF1E1;
+  --success: #1E8E5A;
+  --success-light: #E8F6EF;
+  --danger: #C4433D;
+  --danger-light: #FBEAE9;
+  --border: #E5E3DC;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  font-feature-settings: "ss01" on, "cv01" on;
 }
 
 #root {
   min-height: 100vh;
+}
+
+/* Signature ticket / receipt motif: perforated notch edge */
+.ticket-notch {
+  position: relative;
+}
+.ticket-notch::before,
+.ticket-notch::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  background: var(--canvas);
+  border-radius: 9999px;
+  z-index: 1;
+}
+.ticket-notch::before { left: -8px; }
+.ticket-notch::after { right: -8px; }
+
+.ticket-perforation {
+  background-image: linear-gradient(to right, var(--border) 50%, transparent 50%);
+  background-size: 10px 1px;
+  background-repeat: repeat-x;
+  height: 1px;
+}
+
+@media print {
+  body {
+    background: white;
+  }
 }

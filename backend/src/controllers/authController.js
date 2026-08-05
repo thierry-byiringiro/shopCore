@@ -1,58 +1,11 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
-import { z } from "zod";
 import prisma from "../prismaClient.js";
 
 dotenv.config();
 
 const getJwtSecret = () => process.env.JWT_SECRET || "development-secret";
-
-const registerSchema = z.object({
-  email: z.string().trim().email("A valid email address is required"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-  name: z.string().trim().min(2, "Name is required"),
-});
-
-export const register = async (req, res, next) => {
-  try {
-    const parsed = registerSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res
-        .status(400)
-        .json({
-          message:
-            parsed.error.issues[0]?.message || "Invalid registration payload",
-        });
-    }
-
-    const { email, password, name } = parsed.data;
-
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-    });
-
-    if (existingUser) {
-      return res.status(400).json({ message: "Email is already registered" });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const user = await prisma.user.create({
-      data: {
-        email,
-        name,
-        password: hashedPassword,
-        role: "SHOP_OWNER",
-      },
-    });
-
-    const { password: removedPassword, ...safeUser } = user;
-    return res.status(201).json(safeUser);
-  } catch (error) {
-    next(error);
-  }
-};
 
 export const login = async (req, res, next) => {
   try {
@@ -66,6 +19,7 @@ export const login = async (req, res, next) => {
 
     const user = await prisma.user.findUnique({
       where: { email },
+      include: { shop: true },
     });
 
     if (!user || !user.isActive) {
@@ -95,6 +49,7 @@ export const login = async (req, res, next) => {
         name: user.name,
         role: user.role,
         shopId: user.shopId ?? null,
+        shopName: user.shop?.name ?? null,
       },
     });
   } catch (error) {
