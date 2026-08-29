@@ -1,367 +1,289 @@
-import bcrypt from 'bcrypt';
-import { z } from 'zod';
 import prisma from '../prismaClient.js';
 
-const isValidQuantity = (value) => Number.isInteger(Number(value)) && Number(value) >= 0;
-const saleItemSchema = z.object({
-  productId: z.number().int().positive(),
-  quantity: z.number().int().positive(),
-});
-const processSaleSchema = z.object({
-  items: z.array(saleItemSchema).min(1),
-});
-
-export const createProduct = async (req, res, next) => {
+// --- Exchange Rates ---
+export const getExchangeRates = async (req, res, next) => {
   try {
-    const shopId = Number(req.shop_id);
-    const { name, price, quantity } = req.body;
-
-    if (!shopId || !name || price == null || quantity == null) {
-      return res.status(400).json({ message: 'shopId, name, price, and quantity are required' });
-    }
-
-    if (!isValidQuantity(quantity) || Number(quantity) < 0) {
-      return res.status(400).json({ message: 'Quantity must be a non-negative integer' });
-    }
-
-    const product = await prisma.product.create({
-      data: {
-        name,
-        price: Number(price),
-        quantity: Number(quantity),
-        shopId,
-      },
+    const rates = await prisma.exchangeRate.findMany({
+      where: { shopId: req.shopId },
     });
-
-    return res.status(201).json(product);
+    res.json(rates);
   } catch (error) {
     next(error);
   }
 };
 
-export const updateProduct = async (req, res, next) => {
+export const updateExchangeRates = async (req, res, next) => {
   try {
-    const shopId = Number(req.shop_id);
-    const productId = Number(req.params.productId);
-    const { name, price, quantity } = req.body;
-
-    if (!shopId || !productId) {
-      return res.status(400).json({ message: 'shopId and productId are required' });
+    const { rates } = req.body; // array of { currencyCode, rateToBase }
+    for (const r of rates) {
+      await prisma.exchangeRate.upsert({
+        where: { shopId_currencyCode: { shopId: req.shopId, currencyCode: r.currencyCode } },
+        update: { rateToBase: r.rateToBase },
+        create: { shopId: req.shopId, currencyCode: r.currencyCode, rateToBase: r.rateToBase },
+      });
     }
-
-    const existing = await prisma.product.findFirst({
-      where: {
-        id: productId,
-        shopId,
-      },
-    });
-
-    if (!existing) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-
-    const updateData = {};
-    if (name !== undefined) updateData.name = name;
-    if (price !== undefined) updateData.price = Number(price);
-    if (quantity !== undefined) {
-      if (!isValidQuantity(quantity)) {
-        return res.status(400).json({ message: 'Quantity must be a non-negative integer' });
-      }
-      updateData.quantity = Number(quantity);
-    }
-
-    const product = await prisma.product.update({
-      where: { id: productId },
-      data: updateData,
-    });
-
-    return res.status(200).json(product);
+    res.json({ message: 'Exchange rates updated successfully' });
   } catch (error) {
     next(error);
   }
 };
 
-export const deleteProduct = async (req, res, next) => {
+// --- Product Catalog & Stock-In ---
+export const getProducts = async (req, res, next) => {
   try {
-    const shopId = Number(req.shop_id);
-    const productId = Number(req.params.productId);
-
-    if (!shopId || !productId) {
-      return res.status(400).json({ message: 'shopId and productId are required' });
-    }
-
-    const existing = await prisma.product.findFirst({
-      where: {
-        id: productId,
-        shopId,
-      },
-    });
-
-    if (!existing) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-
-    await prisma.product.delete({ where: { id: productId } });
-    return res.status(200).json({ message: 'Product deleted successfully' });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const getInventory = async (req, res, next) => {
-  try {
-    const shopId = Number(req.shop_id);
-    if (!shopId) {
-      return res.status(400).json({ message: 'shopId is required' });
-    }
-
     const products = await prisma.product.findMany({
-      where: { shopId },
+      where: { shopId: req.shopId },
+      orderBy: { name: 'asc' },
     });
-
-    return res.status(200).json(products);
+    res.json(products);
   } catch (error) {
     next(error);
   }
 };
 
-export const createCashier = async (req, res, next) => {
+export const recordStockIn = async (req, res, next) => {
   try {
-    const currentUser = req.user;
-    const shopId = Number(req.shop_id || currentUser?.shopId);
-    const { email, password, name } = req.body;
+    const { productId, sku, name, costPrice, sellingPrice, defaultCurrency, quantity, supplierName } = req.body;
 
-    if (!currentUser || currentUser.role !== 'SHOP_OWNER') {
-      return res.status(403).json({ message: 'Only SHOP_OWNER can create cashiers' });
-    }
+    let targetProductId = productId;
 
-    if (!shopId || !email || !password || !name) {
-      return res.status(400).json({ message: 'email, password, name, and a valid shopId are required' });
-    }
+    await prisma.$transaction(async (tx) => {
+      if (targetProductId) {
+        // Restocking an existing product
+        await tx.product.update({
+          where: { id: targetProductId, shopId: req.shopId },
+          data: {
+            currentStock: { increment: parseInt(quantity, 10) },
+            costPrice: costPrice !== undefined ? costPrice : undefined,
+            sellingPrice: sellingPrice !== undefined ? sellingPrice : undefined,
+          },
+        });
+      } else {
+        // Creating a new SKU stock entry
+        const newProduct = await tx.product.create({
+          data: {
+            shopId: req.shopId,
+            sku,
+            name,
+            costPrice,
+            sellingPrice,
+            defaultCurrency: defaultCurrency || 'RWF',
+            currentStock: parseInt(quantity, 10),
+          },
+        });
+        targetProductId = newProduct.id;
+      }
 
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-    });
-
-    if (existingUser) {
-      return res.status(400).json({ message: 'Email is already registered' });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const cashier = await prisma.user.create({
-      data: {
-        email,
-        password: hashedPassword,
-        name,
-        role: 'CASHIER',
-        shopId,
-      },
-    });
-
-    const { password: removedPassword, ...safeCashier } = cashier;
-    return res.status(201).json(safeCashier);
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const getReports = async (req, res, next) => {
-  try {
-    const shopId = Number(req.shop_id);
-    if (!shopId) {
-      return res.status(400).json({ message: 'shopId is required' });
-    }
-
-    const { startDate, endDate } = req.query;
-
-    // Default to the last 30 days if no range is supplied
-    const rangeEnd = endDate ? new Date(`${endDate}T23:59:59.999Z`) : new Date();
-    const rangeStart = startDate
-      ? new Date(`${startDate}T00:00:00.000Z`)
-      : new Date(rangeEnd.getTime() - 29 * 24 * 60 * 60 * 1000);
-
-    if (Number.isNaN(rangeStart.getTime()) || Number.isNaN(rangeEnd.getTime())) {
-      return res.status(400).json({ message: 'startDate and endDate must be valid dates' });
-    }
-
-    const sales = await prisma.sale.findMany({
-      where: {
-        shopId,
-        createdAt: {
-          gte: rangeStart,
-          lte: rangeEnd,
+      await tx.stockInRecord.create({
+        data: {
+          shopId: req.shopId,
+          productId: targetProductId,
+          quantity: parseInt(quantity, 10),
+          unitCost: costPrice,
+          supplierName,
         },
+      });
+    });
+
+    res.json({ message: 'Stock-in logged successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// --- Orders & Hold/Waiting Cart Mechanism ---
+export const createOrder = async (req, res, next) => {
+  try {
+    const { items, status, paymentMethod, orderNumber } = req.body;
+    // status can be 'PAID' or 'PENDING_PAYMENT' (Hold/Waiting)
+
+    const rates = await prisma.exchangeRate.findMany({ where: { shopId: req.shopId } });
+    const rateMap = {};
+    rates.forEach((r) => { rateMap[r.currencyCode] = Number(r.rateToBase); });
+
+    let totalBase = 0;
+    const itemData = items.map((i) => {
+      const rate = rateMap[i.currencyCode] || 1;
+      const totalInBase = Number(i.unitPrice) * Number(i.quantity) * rate;
+      totalBase += totalInBase;
+      return {
+        productId: i.productId || null,
+        productName: i.productName,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        currencyCode: i.currencyCode,
+        exchangeRateUsed: rate,
+        totalInBase,
+      };
+    });
+
+    const generatedOrderNum = orderNumber || `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    const order = await prisma.$transaction(async (tx) => {
+      const createdOrder = await tx.order.create({
+        data: {
+          shopId: req.shopId,
+          cashierId: req.user.id,
+          orderNumber: generatedOrderNum,
+          status: status || 'PAID',
+          totalBaseCurrency: totalBase,
+          paymentMethod: paymentMethod || 'CASH',
+          items: { create: itemData },
+        },
+        include: { items: true },
+      });
+
+      // If PAID immediately, deduct inventory stock
+      if (status === 'PAID') {
+        for (const it of items) {
+          if (it.productId) {
+            await tx.product.update({
+              where: { id: it.productId, shopId: req.shopId },
+              data: { currentStock: { decrement: it.quantity } },
+            });
+          }
+        }
+      }
+
+      return createdOrder;
+    });
+
+    res.status(201).json(order);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const completeWaitingOrder = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { paymentMethod } = req.body;
+
+    const existingOrder = await prisma.order.findUnique({
+      where: { id: parseInt(id, 10) },
+      include: { items: true },
+    });
+
+    if (!existingOrder || existingOrder.shopId !== req.shopId) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    if (existingOrder.status === 'PAID') {
+      return res.status(400).json({ error: 'Order is already marked as paid' });
+    }
+
+    const completed = await prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id: existingOrder.id },
+        data: {
+          status: 'PAID',
+          paymentMethod: paymentMethod || existingOrder.paymentMethod,
+        },
+        include: { items: true },
+      });
+
+      // Deduct stock upon final payment confirmation
+      for (const it of existingOrder.items) {
+        if (it.productId) {
+          await tx.product.update({
+            where: { id: it.productId, shopId: req.shopId },
+            data: { currentStock: { decrement: it.quantity } },
+          });
+        }
+      }
+
+      return updated;
+    });
+
+    res.json(completed);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getWaitingOrders = async (req, res, next) => {
+  try {
+    const waitingOrders = await prisma.order.findMany({
+      where: { shopId: req.shopId, status: 'PENDING_PAYMENT' },
+      include: { items: true, cashier: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(waitingOrders);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// --- Financial Analytics & Income Reports ---
+export const getFinancialReport = async (req, res, next) => {
+  try {
+    const { range = 'daily', date } = req.query;
+    const targetDate = date ? new Date(date) : new Date();
+
+    let startDate = new Date(targetDate);
+    let endDate = new Date(targetDate);
+
+    if (range === 'daily') {
+      startDate.setHours(0, 0, 0, 0);
+      endDate.setHours(23, 59, 59, 999);
+    } else if (range === 'weekly') {
+      const day = startDate.getDay();
+      const diff = startDate.getDate() - day + (day === 0 ? -6 : 1);
+      startDate.setDate(diff);
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date(startDate);
+      endDate.setDate(startDate.getDate() + 6);
+      endDate.setHours(23, 59, 59, 999);
+    } else if (range === 'monthly') {
+      startDate.setDate(1);
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0, 23, 59, 59, 999);
+    } else if (range === 'annual') {
+      startDate = new Date(startDate.getFullYear(), 0, 1, 0, 0, 0, 0);
+      endDate = new Date(startDate.getFullYear(), 11, 31, 23, 59, 59, 999);
+    }
+
+    const paidOrders = await prisma.order.findMany({
+      where: {
+        shopId: req.shopId,
+        status: 'PAID',
+        createdAt: { gte: startDate, lte: endDate },
       },
       include: {
         items: {
-          include: {
-            product: {
-              select: { id: true, name: true },
-            },
-          },
+          include: { product: true },
         },
       },
-      orderBy: { createdAt: 'asc' },
     });
-
-    // Daily breakdown: revenue + order count per calendar day (UTC)
-    const dailyMap = new Map();
-    // Top products: aggregate quantity sold + revenue per product
-    const productMap = new Map();
 
     let totalRevenue = 0;
+    let totalCost = 0;
+    const currencyBreakdown = {};
 
-    for (const sale of sales) {
-      const dayKey = sale.createdAt.toISOString().slice(0, 10);
-      const dayEntry = dailyMap.get(dayKey) || { date: dayKey, revenue: 0, orders: 0 };
-      dayEntry.revenue += sale.total;
-      dayEntry.orders += 1;
-      dailyMap.set(dayKey, dayEntry);
+    paidOrders.forEach((ord) => {
+      totalRevenue += Number(ord.totalBaseCurrency);
+      ord.items.forEach((it) => {
+        const itemCostInBase = it.product ? Number(it.product.costPrice) * it.quantity * Number(it.exchangeRateUsed) : 0;
+        totalCost += itemCostInBase;
 
-      totalRevenue += sale.total;
-
-      for (const item of sale.items) {
-        const key = item.productId;
-        const productEntry = productMap.get(key) || {
-          productId: item.productId,
-          name: item.product?.name || 'Unknown product',
-          quantitySold: 0,
-          revenue: 0,
-        };
-        productEntry.quantitySold += item.quantity;
-        productEntry.revenue += item.price * item.quantity;
-        productMap.set(key, productEntry);
-      }
-    }
-
-    const dailyBreakdown = Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date));
-    const topProducts = Array.from(productMap.values())
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 5);
-
-    const totalOrders = sales.length;
-    const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
-
-    return res.status(200).json({
-      range: {
-        startDate: rangeStart.toISOString().slice(0, 10),
-        endDate: rangeEnd.toISOString().slice(0, 10),
-      },
-      summary: {
-        totalRevenue,
-        totalOrders,
-        averageOrderValue,
-      },
-      dailyBreakdown,
-      topProducts,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const processSale = async (req, res, next) => {
-  try {
-    const shopId = Number(req.shop_id);
-    const parsed = processSaleSchema.safeParse(req.body);
-
-    if (!shopId) {
-      return res.status(400).json({ message: 'shopId is required' });
-    }
-
-    if (!parsed.success) {
-      return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid sale payload' });
-    }
-
-    const items = parsed.data.items;
-    const normalizedItems = items.reduce((acc, item) => {
-      const productId = Number(item.productId);
-      const quantity = Number(item.quantity);
-
-      if (!productId || quantity <= 0 || !Number.isInteger(quantity)) {
-        return acc;
-      }
-
-      const existing = acc.get(productId);
-      if (existing) {
-        existing.quantity += quantity;
-      } else {
-        acc.set(productId, { productId, quantity });
-      }
-
-      return acc;
-    }, new Map());
-
-    if (normalizedItems.size === 0) {
-      return res.status(400).json({ message: 'items must include valid productId and quantity values' });
-    }
-
-    const productIds = Array.from(normalizedItems.keys());
-    const products = await prisma.product.findMany({
-      where: {
-        id: { in: productIds },
-        shopId,
-      },
-    });
-
-    if (products.length !== productIds.length) {
-      return res.status(400).json({ message: 'One or more products are invalid for this shop' });
-    }
-
-    const saleItems = [];
-    let total = 0;
-
-    for (const product of products) {
-      const item = normalizedItems.get(product.id);
-      if (!item) {
-        continue;
-      }
-
-      if (product.quantity < item.quantity) {
-        return res.status(400).json({
-          message: `Insufficient stock for product ${product.name}`,
-        });
-      }
-
-      total += item.quantity * product.price;
-      saleItems.push({
-        productId: product.id,
-        quantity: item.quantity,
-        price: product.price,
-      });
-    }
-
-    const sale = await prisma.$transaction(async (tx) => {
-      const updatePromises = saleItems.map((saleItem) =>
-        tx.product.update({
-          where: { id: saleItem.productId },
-          data: {
-            quantity: {
-              decrement: saleItem.quantity,
-            },
-          },
-        })
-      );
-
-      await Promise.all(updatePromises);
-
-      return tx.sale.create({
-        data: {
-          total,
-          shopId,
-          items: {
-            create: saleItems.map((saleItem) => ({
-              productId: saleItem.productId,
-              quantity: saleItem.quantity,
-              price: saleItem.price,
-            })),
-          },
-        },
+        if (!currencyBreakdown[it.currencyCode]) {
+          currencyBreakdown[it.currencyCode] = 0;
+        }
+        currencyBreakdown[it.currencyCode] += Number(it.unitPrice) * it.quantity;
       });
     });
 
-    return res.status(201).json(sale);
+    res.json({
+      period: range,
+      startDate,
+      endDate,
+      orderCount: paidOrders.length,
+      totalRevenueBase: totalRevenue,
+      totalCostBase: totalCost,
+      netIncomeBase: totalRevenue - totalCost,
+      currencyBreakdown,
+      orders: paidOrders,
+    });
   } catch (error) {
     next(error);
   }

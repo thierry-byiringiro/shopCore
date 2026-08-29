@@ -1,124 +1,117 @@
-import React, { useContext, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Store, Package, BarChart3, Settings, LogOut, ShoppingCart, Menu, X } from 'lucide-react';
-import { AuthContext } from '../context/AuthContext';
+import React from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { ShoppingCart, Package, BarChart3, Settings, ShieldAlert, LogOut, Store } from 'lucide-react';
 
-export default function ShopLayout() {
-  const { logout, user } = useContext(AuthContext);
+export default function ShopLayout({ children }) {
+  const { user, logout } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
-  const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
-  const navItems = [
-    { name: 'Point of Sale', path: '/shop/pos', icon: ShoppingCart },
-    { name: 'Inventory', path: '/shop/inventory', icon: Package },
-    { name: 'Reports', path: '/shop/reports', icon: BarChart3 },
-    { name: 'Settings', path: '/shop/settings', icon: Settings },
-  ];
-
-  const initials = (user?.name || 'Shop Owner')
-    .split(' ')
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-
-  const SidebarContent = () => (
-    <>
-      <div className="h-16 flex items-center px-6 border-b border-border shrink-0">
-        <div className="flex items-center gap-2.5 text-brand font-bold text-lg tracking-tight">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-white">
-            <Store size={17} />
-          </div>
-          <span>shopCore</span>
-        </div>
-      </div>
-
-      {user?.shopName && (
-        <div className="px-6 py-3 border-b border-border">
-          <p className="text-[11px] font-bold text-ink/40 uppercase tracking-wider">Shop</p>
-          <p className="text-sm font-semibold text-ink truncate">{user.shopName}</p>
-        </div>
-      )}
-
-      <div className="flex-1 overflow-y-auto py-6 px-4 space-y-1">
-        {navItems.map((item) => (
-          <NavLink
-            key={item.name}
-            to={item.path}
-            onClick={() => setMobileOpen(false)}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
-                isActive
-                  ? 'bg-brand-light text-brand'
-                  : 'text-ink/60 hover:bg-black/[0.03] hover:text-ink'
-              }`
-            }
-          >
-            <item.icon size={18} strokeWidth={2.25} />
-            {item.name}
-          </NavLink>
-        ))}
-      </div>
-
-      <div className="p-4 border-t border-border shrink-0">
-        <div className="flex items-center gap-3 px-3 py-2 mb-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-light text-accent-hover text-xs font-bold">
-            {initials}
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-ink truncate">{user?.name || 'Shop Owner'}</p>
-            <p className="text-xs text-ink/50 truncate">{user?.email}</p>
-          </div>
-        </div>
-        <button
-          onClick={handleLogout}
-          className="flex w-full items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-danger hover:bg-danger-light transition-colors"
-        >
-          <LogOut size={18} />
-          Sign Out
-        </button>
-      </div>
-    </>
-  );
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const isShopAdmin = user?.role === 'SHOP_ADMIN';
 
   return (
-    <div className="flex h-screen bg-canvas text-ink">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-64 flex-shrink-0 bg-white border-r border-border flex-col">
-        <SidebarContent />
-      </aside>
-
-      {/* Mobile Sidebar */}
-      {mobileOpen && (
-        <div className="md:hidden fixed inset-0 z-40 flex">
-          <div className="absolute inset-0 bg-ink/40" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-50 w-64 bg-white border-r border-border flex flex-col">
-            <SidebarContent />
-          </aside>
-        </div>
-      )}
-
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Mobile top bar */}
-        <div className="md:hidden h-14 flex items-center justify-between px-4 border-b border-border bg-white shrink-0">
-          <div className="flex items-center gap-2 text-brand font-bold tracking-tight">
-            <Store size={18} />
-            <span>shopCore</span>
+    <div className="flex h-screen bg-slate-50 font-sans text-slate-800">
+      {/* Sidebar */}
+      <aside className="w-64 bg-slate-900 text-white flex flex-col justify-between hidden md:flex">
+        <div>
+          <div className="p-6 border-b border-slate-800 flex items-center space-x-3">
+            <Store className="w-7 h-7 text-indigo-400" />
+            <div>
+              <h1 className="font-bold text-lg leading-tight">ShopCore POS</h1>
+              <p className="text-xs text-slate-400">{user?.shop?.name || 'System Admin'}</p>
+            </div>
           </div>
-          <button onClick={() => setMobileOpen(true)} className="p-2 text-ink/60 hover:text-ink">
-            <Menu size={22} />
+
+          <nav className="p-4 space-y-1">
+            {isSuperAdmin && (
+              <Link
+                to="/admin/dashboard"
+                className={`flex items-center space-x-3 px-4 py-3 rounded-lg text-sm font-medium transition ${
+                  location.pathname.startsWith('/admin') ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <ShieldAlert className="w-5 h-5" />
+                <span>Super Admin</span>
+              </Link>
+            )}
+
+            {!isSuperAdmin && (
+              <>
+                <Link
+                  to="/pos"
+                  className={`flex items-center space-x-3 px-4 py-3 rounded-lg text-sm font-medium transition ${
+                    location.pathname === '/pos' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <ShoppingCart className="w-5 h-5" />
+                  <span>POS Terminal</span>
+                </Link>
+
+                {isShopAdmin && (
+                  <>
+                    <Link
+                      to="/inventory"
+                      className={`flex items-center space-x-3 px-4 py-3 rounded-lg text-sm font-medium transition ${
+                        location.pathname === '/inventory' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      <Package className="w-5 h-5" />
+                      <span>Stock & Inventory</span>
+                    </Link>
+
+                    <Link
+                      to="/reports"
+                      className={`flex items-center space-x-3 px-4 py-3 rounded-lg text-sm font-medium transition ${
+                        location.pathname === '/reports' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      <BarChart3 className="w-5 h-5" />
+                      <span>Financial Reports</span>
+                    </Link>
+                  </>
+                )}
+
+                <Link
+                  to="/settings"
+                  className={`flex items-center space-x-3 px-4 py-3 rounded-lg text-sm font-medium transition ${
+                    location.pathname === '/settings' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <Settings className="w-5 h-5" />
+                  <span>Settings & Rates</span>
+                </Link>
+              </>
+            )}
+          </nav>
+        </div>
+
+        {/* User Card */}
+        <div className="p-4 border-t border-slate-800 flex items-center justify-between">
+          <div className="truncate">
+            <p className="text-sm font-semibold truncate">{user?.name}</p>
+            <p className="text-xs text-slate-400 uppercase">{user?.role}</p>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="text-slate-400 hover:text-rose-400 p-1 rounded-lg transition"
+            title="Logout"
+          >
+            <LogOut className="w-5 h-5" />
           </button>
         </div>
+      </aside>
 
-        <main className="flex-1 overflow-y-auto">
-          <Outlet />
-        </main>
-      </div>
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col overflow-y-auto">
+        {children}
+      </main>
     </div>
   );
 }

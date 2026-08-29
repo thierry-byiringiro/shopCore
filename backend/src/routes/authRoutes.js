@@ -1,13 +1,10 @@
 import express from 'express';
-import { login, changePassword } from '../controllers/authController.js';
-import authMiddleware from '../middlewares/authMiddleware.js';
+import { login, getProfile } from '../controllers/authController.js';
+import { authenticateJWT } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
-// Public Routes
 router.post('/login', login);
-
-// Protected Routes (Requires a valid JWT)
-router.put('/change-password', authMiddleware, changePassword);
+router.get('/me', authenticateJWT, getProfile);
 
 export default router;
