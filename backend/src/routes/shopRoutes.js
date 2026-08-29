@@ -1,19 +1,36 @@
 import express from 'express';
-import * as shopController from '../controllers/shopController.js';
-import authMiddleware from '../middlewares/authMiddleware.js';
-import tenantMiddleware from '../middlewares/tenantMiddleware.js';
+import {
+  getExchangeRates,
+  updateExchangeRates,
+  getProducts,
+  recordStockIn,
+  createOrder,
+  completeWaitingOrder,
+  getWaitingOrders,
+  getFinancialReport,
+} from '../controllers/shopController.js';
+import { authenticateJWT, requireRole } from '../middlewares/authMiddleware.js';
+import { ensureShopContext } from '../middlewares/tenantMiddleware.js';
 
 const router = express.Router();
 
-router.use(authMiddleware);
-router.use(tenantMiddleware);
+router.use(authenticateJWT);
+router.use(ensureShopContext);
 
-router.get('/inventory', shopController.getInventory);
-router.get('/reports', shopController.getReports);
-router.post('/products', shopController.createProduct);
-router.put('/products/:productId', shopController.updateProduct);
-router.delete('/products/:productId', shopController.deleteProduct);
-router.post('/cashiers', shopController.createCashier);
-router.post('/processSale', shopController.processSale);
+// POS & Currency
+router.get('/exchange-rates', getExchangeRates);
+router.post('/exchange-rates', requireRole(['SHOP_ADMIN']), updateExchangeRates);
+
+// Inventory
+router.get('/products', getProducts);
+router.post('/stock-in', requireRole(['SHOP_ADMIN']), recordStockIn);
+
+// Orders & Hold Cart
+router.post('/orders', createOrder);
+router.get('/orders/waiting', getWaitingOrders);
+router.patch('/orders/:id/complete', completeWaitingOrder);
+
+// Financial Reports
+router.get('/reports', requireRole(['SHOP_ADMIN']), getFinancialReport);
 
 export default router;

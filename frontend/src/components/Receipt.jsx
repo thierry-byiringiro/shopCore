@@ -1,43 +1,53 @@
-import React, { forwardRef } from 'react';
+import React from 'react';
 
-const Receipt = forwardRef(function Receipt({ sale, items, customerName = 'Walk-in Customer' }, ref) {
-  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const tax = subtotal * 0.08;
-  const total = subtotal + tax;
+export default function Receipt({ order }) {
+  if (!order) return null;
+
+  // Split totals per currency
+  const currencyTotals = order.items.reduce((acc, it) => {
+    acc[it.currencyCode] = (acc[it.currencyCode] || 0) + Number(it.unitPrice) * it.quantity;
+    return acc;
+  }, {});
 
   return (
-    <div ref={ref} className="max-w-md rounded border border-gray-300 bg-white p-6 text-sm text-gray-800 font-sans">
-      <div className="text-center">
-        <h2 className="text-lg font-bold tracking-tight">shopCore</h2>
-        <p className="text-xs text-gray-500 uppercase tracking-wider">Official receipt</p>
+    <div id="thermal-receipt" className="font-mono text-xs text-slate-900 leading-relaxed border p-4 bg-white">
+      <div className="text-center border-b pb-3">
+        <h2 className="font-extrabold text-sm uppercase">ShopCore Store</h2>
+        <p>Order: #{order.orderNumber}</p>
+        <p>{new Date(order.createdAt).toLocaleString()}</p>
+        <p>Payment: {order.paymentMethod}</p>
       </div>
 
-      <div className="mt-4 space-y-1 text-xs">
-        <p>Receipt #: {sale?.id ?? '---'}</p>
-        <p>Customer: {customerName}</p>
-        <p>Date: {new Date().toLocaleString()}</p>
-      </div>
-
-      <div className="mt-4 border-t border-b border-dashed border-gray-300 py-2">
-        {items.map((item) => (
-          <div key={item.productId} className="flex justify-between py-1">
-            <span>{item.name} x {item.quantity}</span>
-            <span>${(item.price * item.quantity).toFixed(2)}</span>
+      <div className="py-3 border-b space-y-1">
+        {order.items.map((it, idx) => (
+          <div key={idx} className="flex justify-between">
+            <span className="truncate max-w-[150px]">
+              {it.quantity}x {it.productName}
+            </span>
+            <span>
+              {(Number(it.unitPrice) * it.quantity).toLocaleString()} {it.currencyCode}
+            </span>
           </div>
         ))}
       </div>
 
-      <div className="mt-3 space-y-1 text-xs">
-        <div className="flex justify-between"><span>Subtotal</span><span>${subtotal.toFixed(2)}</span></div>
-        <div className="flex justify-between"><span>Tax (8%)</span><span>${tax.toFixed(2)}</span></div>
-        <div className="flex justify-between font-bold text-sm pt-1"><span>Total</span><span>${total.toFixed(2)}</span></div>
+      {/* Multi-Currency Subtotals */}
+      <div className="py-2 border-b space-y-1">
+        <p className="font-bold uppercase text-[10px] text-slate-500">Totals by Currency:</p>
+        {Object.entries(currencyTotals).map(([curr, amt]) => (
+          <div key={curr} className="flex justify-between">
+            <span>{curr} Total:</span>
+            <span className="font-bold">{amt.toLocaleString()} {curr}</span>
+          </div>
+        ))}
       </div>
 
-      <div className="mt-4 border-t border-dashed border-gray-300 pt-3 text-center text-[11px] text-gray-500">
-        <p>Thank you for shopping with us.</p>
+      <div className="pt-2 flex justify-between font-extrabold text-sm">
+        <span>Grand Total (Base):</span>
+        <span>{Number(order.totalBaseCurrency).toLocaleString()} RWF</span>
       </div>
+
+      <p className="text-center text-[10px] text-slate-400 mt-4">Thank you for shopping with us!</p>
     </div>
   );
-});
-
-export default Receipt;
+}

@@ -1,87 +1,131 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
 generator client {
   provider = "prisma-client-js"
 }
 
-datasource db {
-  provider = "postgresql"
+enum ShopStatus {
+  ACTIVE
+  BLOCKED
 }
 
-// 1. Lock down roles so no invalid roles can be created
 enum Role {
   SUPER_ADMIN
-  SHOP_OWNER
+  SHOP_ADMIN
   CASHIER
 }
 
-model User {
-  id         Int      @id @default(autoincrement())
-  email      String   @unique
-  password   String
-  name       String?
-  role       Role     @default(SHOP_OWNER)
-  isActive   Boolean  @default(true) // Super Admin can flip this to false to block them
-  
-  // A user might just work at a shop (Cashier)
-  shopId     Int?     
-  shop       Shop?    @relation("ShopEmployees", fields: [shopId], references: [id], onDelete: Cascade)
-  
-  // A user might own multiple shops
-  ownedShops Shop[]   @relation("ShopOwner")
-  
-  createdAt  DateTime @default(now())
+enum OrderStatus {
+  PENDING_PAYMENT // Parked / Waiting
+  PAID
+  CANCELLED
 }
 
 model Shop {
-  id         Int      @id @default(autoincrement())
-  name       String
-  isActive   Boolean  @default(true) // Super admin can disable the whole shop
-  
-  ownerId    Int
-  owner      User     @relation("ShopOwner", fields: [ownerId], references: [id])
-  
-  employees  User[]   @relation("ShopEmployees")
-  products   Product[]
-  sales      Sale[]
-  
-  createdAt  DateTime @default(now())
+  id            Int            @id @default(autoincrement())
+  name          String
+  ownerName     String
+  phone         String?
+  baseCurrency  String         @default("RWF")
+  status        ShopStatus     @default(ACTIVE)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  users         User[]
+  products      Product[]
+  exchangeRates ExchangeRate[]
+  orders        Order[]
+  stockInLogs   StockInRecord[]
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  shopId       Int?
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  shop         Shop?    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  orders       Order[]
+}
+
+model ExchangeRate {
+  id           Int      @id @default(autoincrement())
+  shopId       Int
+  currencyCode String   // USD, CDF, RWF, etc.
+  rateToBase   Decimal  @db.Decimal(12, 4) // 1 Unit of Currency = X Base Currency (e.g. 1 USD = 1300 RWF)
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  shop         Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, currencyCode])
 }
 
 model Product {
-  id         Int      @id @default(autoincrement())
-  name       String
-  price      Float
-  quantity   Int      // Current stock level
-  
-  shopId     Int
-  shop       Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  
-  saleItems  SaleItem[]
-  
-  createdAt  DateTime @default(now())
+  id              Int             @id @default(autoincrement())
+  shopId          Int
+  sku             String?
+  name            String
+  costPrice       Decimal         @db.Decimal(12, 2)
+  sellingPrice    Decimal         @db.Decimal(12, 2)
+  defaultCurrency String          @default("RWF")
+  currentStock    Int             @default(0)
+  minStockAlert   Int             @default(5)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  shop            Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  stockInRecords  StockInRecord[]
+  orderItems      OrderItem[]
 }
 
-// --- Point of Sale (POS) Models ---
+model StockInRecord {
+  id           Int      @id @default(autoincrement())
+  shopId       Int
+  productId    Int
+  quantity     Int
+  unitCost     Decimal  @db.Decimal(12, 2)
+  supplierName String?
+  createdAt    DateTime @default(now())
 
-model Sale {
-  id         Int        @id @default(autoincrement())
-  total      Float
-  
-  shopId     Int
-  shop       Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  
-  items      SaleItem[]
-  
-  createdAt  DateTime   @default(now())
+  shop         Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 }
 
-model SaleItem {
-  id         Int      @id @default(autoincrement())
-  quantity   Int
-  price      Float    // We store price here in case the product price changes in the future
-  
-  saleId     Int
-  sale       Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  
-  productId  Int
-  product    Product  @relation(fields: [productId], references: [id])
+model Order {
+  id                Int         @id @default(autoincrement())
+  shopId            Int
+  cashierId         Int?
+  orderNumber       String      @unique
+  status            OrderStatus @default(PAID)
+  totalBaseCurrency Decimal     @db.Decimal(12, 2)
+  paymentMethod     String      @default("CASH") // CASH, MOMO, CARD, SPLIT
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  shop              Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  cashier           User?       @relation(fields: [cashierId], references: [id], onDelete: SetNull)
+  items             OrderItem[]
+}
+
+model OrderItem {
+  id               Int      @id @default(autoincrement())
+  orderId          Int
+  productId        Int?
+  productName      String
+  quantity         Int
+  unitPrice        Decimal  @db.Decimal(12, 2)
+  currencyCode     String
+  exchangeRateUsed Decimal  @db.Decimal(12, 4)
+  totalInBase      Decimal  @db.Decimal(12, 2)
+
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product          Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 }
